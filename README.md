@@ -16,6 +16,11 @@ Open `index.html` directly, or serve the folder:
    - **Americano**: you get a new partner every round.
    - **Mexicano**: round 1 is set by level. After that each round comes from the standings
      (1st + 4th vs 2nd + 3rd on each court).
+   - **Winners stay**: the winning pair stays on together for the next game, 2 games in a row at
+     most, then goes off. Losers go off at once. The free places go to the players waiting
+     longest (fewest games), with new partners where possible; losers or winners only come
+     straight back when too few people are waiting. Each game is made when you tap the result
+     of the one before (changing that result remakes the next game while it has none).
    - **Fixed teams**: balanced pairs play a round robin.
 3. After each match tap 2–0 or 2–1 on the team that won (tap again to clear). **Standings** ranks by
    wins, then set difference, then sets won; by share of matches won while some have played more.

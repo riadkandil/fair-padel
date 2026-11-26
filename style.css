@@ -133,7 +133,7 @@ textarea { width: 100%; resize: vertical; margin: 8px 0; }
 }
 
 /* setup */
-.fmts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fmts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .fmt {
   text-align: left; border: 1.5px solid var(--line); background: var(--surface-2); border-radius: 12px; padding: 12px;
   display: flex; flex-direction: column; gap: 2px;
@@ -209,6 +209,7 @@ textarea { width: 100%; resize: vertical; margin: 8px 0; }
 .side.lost { opacity: .7; }
 .names { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .names .pl { background: var(--surface); }
+.stay { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--warn); }
 .won { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
 .vs { grid-area: vs; align-self: center; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; }
 .wins { display: flex; gap: 6px; margin-top: auto; }

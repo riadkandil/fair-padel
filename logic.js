@@ -320,6 +320,55 @@
     return rounds;
   }
 
+  /* Winners stay (one court): the pair that won the last game stays on together until it
+     has played STAY_MAX games in a row, then goes off; losers always go off. Returns the
+     staying pair (ids) or null when everyone is free to be picked. */
+  const STAY_MAX = 2;
+  const sameTeam = (t, u) => (t[0] === u[0] && t[1] === u[1]) || (t[0] === u[1] && t[1] === u[0]);
+
+  function stayingTeam(session) {
+    const rounds = session.rounds, prev = rounds[rounds.length - 1];
+    const m = prev && prev.matches[0];
+    if (!m || !isScored(m) || +m.sa === +m.sb) return null;
+    const team = +m.sa > +m.sb ? m.a : m.b;
+    let run = 0;
+    for (let i = rounds.length - 1; i >= 0; i--) {
+      const mm = rounds[i].matches[0];
+      if (mm && (sameTeam(mm.a, team) || sameTeam(mm.b, team))) run++; else break;
+    }
+    if (run >= (session.stayMax || STAY_MAX)) return null;
+    if (team.some(id => { const p = session.players.find(x => x.id === id); return !p || p.out; })) return null;
+    return team.slice();
+  }
+
+  // The staying pair plays the two players owed the most games; among equals the pair that
+  // makes the closest, freshest game (and does not make anyone wait twice in a row) wins.
+  function winnersRound(session, S, h, units, key, order, ri, rand, team) {
+    const fixed = team.map(id => S.ix.get(id));
+    const others = order.filter(u => !fixed.includes(u));
+    if (others.length < 2) return null;
+    const v = key.get(others[1]);
+    const must = others.filter(u => key.get(u) > v), tie = others.filter(u => key.get(u) === v);
+    const options = must.length >= 2 ? [[]] : subsets(tie, 2 - must.length, 150, rand);
+    const cost = playerCost(session, S, h);
+    let best = null;
+    for (const sub of options) {
+      const pos = [fixed[0], fixed[1], ...must.slice(0, 2), ...sub].slice(0, 4);
+      const inSub = new Set(pos);
+      const total = cost(pos, 0) + W.restAgain * tie.filter(u => !inSub.has(u) && h.lastRest[u] === ri - 1).length;
+      if (!best || total < best.total - 1e-9) best = { pos, total };
+    }
+    const p = best.pos;
+    return {
+      round: {
+        matches: [{ a: [S.ids[p[0]], S.ids[p[1]]], b: [S.ids[p[2]], S.ids[p[3]]], sa: null, sb: null }],
+        rest: units.filter(u => !p.includes(u)).map(u => S.ids[u]),
+        stay: team.slice(),
+      },
+      cost: best.total,
+    };
+  }
+
   function buildRound(session, rand, tries) {
     const S = prep(session), ri = session.rounds.length, h = tally(session, S, session.rounds);
     const units = [];
@@ -328,7 +377,31 @@
     if (!slots) return null;
     const from = i => session.players[i].from || 0;
     const key = playKeys(units, h.games, from, ri, slots);
-    const order = playOrder(units, key, h.lastRest, ri, rand);
+    let order = playOrder(units, key, h.lastRest, ri, rand);
+    if (session.format === 'winners') {
+      // Who comes on: players who were waiting first, then the losers of the last game, then
+      // its winners (only when they leave after STAY_MAX games or too few are waiting).
+      const prev = ri > 0 && session.rounds[ri - 1].matches[0];
+      if (prev && isScored(prev) && +prev.sa !== +prev.sb) {
+        const won = +prev.sa > +prev.sb ? prev.a : prev.b, lost = +prev.sa > +prev.sb ? prev.b : prev.a;
+        const tier = u => (lost.includes(S.ids[u]) ? 1 : won.includes(S.ids[u]) ? 0 : 2);
+        const k2 = new Map(units.map(u => [u, tier(u) * 1e12 + key.get(u)]));
+        order = playOrder(units, k2, h.lastRest, ri, rand);
+        const team = stayingTeam(session);
+        const r = team && winnersRound(session, S, h, units, k2, order, ri, rand, team);
+        if (r) return r;
+        const c = chooseAndArrange(order, k2, slots, 4, playerCost(session, S, h), rand, tries,
+          u => h.lastRest[u] === ri - 1);
+        const p = c.pos;
+        return {
+          round: {
+            matches: [{ a: [S.ids[p[0]], S.ids[p[1]]], b: [S.ids[p[2]], S.ids[p[3]]], sa: null, sb: null }],
+            rest: units.filter(u => !p.includes(u)).map(u => S.ids[u]),
+          },
+          cost: c.total == null ? c.cost : c.total,
+        };
+      }
+    }
     let pos, cost = 0;
     if (session.format === 'mexicano') {
       pos = mexicanoPositions(session, S, h, pickPlayers(order, slots, S, session.mixed), ri, rand);
@@ -361,7 +434,7 @@
     const kept = session.rounds.slice(0, keep);
     const n = session.players.length;
     const tries = opts.tries || (n <= 12 ? 60 : n <= 24 ? 40 : 20);
-    const seeds = session.format === 'mexicano' ? 1 : (opts.seeds || (n <= 12 ? 30 : n <= 24 ? 16 : 8));
+    const seeds = session.format === 'mexicano' || session.format === 'winners' ? 1 : (opts.seeds || (n <= 12 ? 30 : n <= 24 ? 16 : 8));
     let best = null;
     for (let s = 0; s < seeds; s++) {
       const rand = rng((seed >>> 0) + s * 7919);
@@ -540,7 +613,7 @@
   }
 
   const api = {
-    W, rng, shuffle, gcd, buildRound, planRounds, makeTeams, teamLevel, standings, fairness,
+    W, STAY_MAX, stayingTeam, rng, shuffle, gcd, buildRound, planRounds, makeTeams, teamLevel, standings, fairness,
     roundHints, scheduleText, lastScored, isScored,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

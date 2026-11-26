@@ -185,6 +185,63 @@ for (const [n, c] of [[4, 1], [6, 1], [8, 1], [10, 1], [12, 1], [14, 1], [16, 1]
   ok(L.scheduleText(s).includes('Waiting:'), 'text export');
 }
 
+// Winners stay: the winning pair plays the next game together, at most 2 in a row, then goes off.
+{
+  const same = (t, u) => (t[0] === u[0] && t[1] === u[1]) || (t[0] === u[1] && t[1] === u[0]);
+  const ids = m => [...m.a, ...m.b];
+  // Scripted: team A wins twice -> off; losers always off while enough players wait.
+  const s = session(8, 1, 'winners');
+  s.rounds = L.planRounds(s, 0, 1, 1);
+  const g1 = s.rounds[0].matches[0];
+  g1.sa = 2; g1.sb = 1;
+  s.rounds = L.planRounds(s, 1, 1, 2);
+  const g2 = s.rounds[1].matches[0];
+  ok(same(g2.a, g1.a), 'winners stay together for game 2');
+  ok(g1.b.every(id => !ids(g2).includes(id)), 'losers go off');
+  ok(same(s.rounds[1].stay, g1.a), 'round marks the staying pair');
+  g2.sa = 2; g2.sb = 0;
+  s.rounds = L.planRounds(s, 2, 1, 3);
+  const g3 = s.rounds[2].matches[0];
+  ok(g1.a.every(id => !ids(g3).includes(id)), 'after 2 in a row the winners go off');
+  ok(!s.rounds[2].stay, 'nobody stays after 2 in a row');
+  // Challengers win -> they stay, the old winners go off.
+  g3.sa = 0; g3.sb = 2;
+  s.rounds = L.planRounds(s, 3, 1, 4);
+  const g4 = s.rounds[3].matches[0];
+  ok(same(g4.a, g3.b) && g3.a.every(id => !ids(g4).includes(id)), 'new winners stay, losers off');
+}
+// Random results: no pair plays 3 in a row; with 8+ players nobody plays 3 games in a row; with
+// fewer the games still go on.
+for (const n of [4, 5, 6, 7, 8, 9, 10, 12]) {
+  for (const seed of [1, 2, 3]) {
+    const s = session(n, 1, 'winners', { seed });
+    const r = L.rng(seed * 13);
+    for (let k = 0; k < 30; k++) {
+      s.rounds = L.planRounds(s, k, 1, seed * 100 + k);
+      const m = s.rounds[k].matches[0];
+      if (r() < 0.5) { m.sa = 2; m.sb = r() < 0.5 ? 0 : 1; } else { m.sb = 2; m.sa = r() < 0.5 ? 0 : 1; }
+    }
+    ok(s.rounds.length === 30, `winners n=${n}: 30 games`);
+    let worstPair = 0, worstPlayer = 0;
+    for (let k = 0; k < 30; k++) {
+      for (const t of [s.rounds[k].matches[0].a, s.rounds[k].matches[0].b]) {
+        let run = 0;
+        for (let j = k; j >= 0 && [s.rounds[j].matches[0].a, s.rounds[j].matches[0].b].some(u => (u[0] === t[0] && u[1] === t[1]) || (u[0] === t[1] && u[1] === t[0])); j--) run++;
+        worstPair = Math.max(worstPair, run);
+      }
+      for (const id of [...s.rounds[k].matches[0].a, ...s.rounds[k].matches[0].b]) {
+        let run = 0;
+        for (let j = k; j >= 0 && [...s.rounds[j].matches[0].a, ...s.rounds[j].matches[0].b].includes(id); j--) run++;
+        worstPlayer = Math.max(worstPlayer, run);
+      }
+    }
+    if (n >= 6) ok(worstPair <= 2, `winners n=${n}: a pair played ${worstPair} in a row`);
+    if (n >= 8) ok(worstPlayer <= 2, `winners n=${n}: a player played ${worstPlayer} in a row`);
+    const f = L.fairness(s);
+    if (n >= 6) ok(f.games[1] - f.games[0] <= 5, `winners n=${n}: games ${f.games}`);
+  }
+}
+
 const slow = timings.filter(t => t[3] > 2000);
 console.log('slowest', timings.sort((a, b) => b[3] - a[3]).slice(0, 3).map(t => `n=${t[0]} c=${t[1]} r=${t[2]}: ${t[3]} ms`).join(', '));
 ok(slow.length === 0, 'planning time');

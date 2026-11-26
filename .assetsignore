@@ -5,3 +5,6 @@ tests
 score/tests
 README.md
 score/README.md
+.git
+.gitignore
+.nojekyll

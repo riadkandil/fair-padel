@@ -17,6 +17,11 @@
       tag: 'Matched by results',
       text: 'Round 1 by level, then by results: of those due to play, 1st + 4th vs 2nd + 3rd.',
     },
+    winners: {
+      name: 'Winners stay',
+      tag: 'King of the court',
+      text: 'The winning pair stays on together for the next game, 2 games in a row at most, then goes off. Losers go off.',
+    },
     teams: {
       name: 'Fixed teams',
       tag: 'Balanced pairs',
@@ -192,6 +197,13 @@
       if (st.format === 'americano') parts.push(`Everyone partners everyone else once in about ${plural(hints.full, 'round')}.`);
       if (st.format === 'teams') parts.push(`A full round robin takes ${plural(hints.full, 'round')}.`);
       if (st.format === 'mexicano') parts.push('Rounds are made one at a time from the scores.');
+      if (st.format === 'winners') {
+        parts.length = 0;
+        parts.push(`${n} players on one court: 4 play${hints.rest ? `, ${hints.rest} ${hints.rest === 1 ? 'waits' : 'wait'}` : ''}.`);
+        parts.push('Winners stay on together for one more game, then go off; losers go off at once. The places go to whoever has played least, with new partners where possible.');
+        if (n - 4 < 2) parts.push('With so few players waiting, losers sometimes have to stay on.');
+        parts.push('Each game is made when you tap the result of the one before.');
+      }
       summary = parts.join(' ');
     }
     const roundsFair = !hints || !hints.rest || rounds % hints.cycle === 0;
@@ -202,7 +214,7 @@
       </section>
       <section class="card">
         <div class="fields">
-          ${st.format !== 'mexicano' ? `
+          ${st.format !== 'mexicano' && st.format !== 'winners' ? `
           <div class="field">
             <label>Rounds ${st.rounds ? `<button class="link" data-act="set" data-key="rounds" data-val="0">auto</button>` : '<em>auto</em>'}</label>
             <div class="stepper big">
@@ -251,8 +263,8 @@
     const active = s.players.filter(p => !p.out).length;
     const unit = s.format === 'teams' ? 'teams' : 'players';
     const chips = [
-      [`Games each`, f.games[0] === f.games[1] ? f.games[0] : `${f.games[0]}–${f.games[1]}`, f.games[1] - f.games[0] <= 1],
-      [`Sit-outs each`, f.rests[0] === f.rests[1] ? f.rests[0] : `${f.rests[0]}–${f.rests[1]}`, f.rests[1] - f.rests[0] <= 1],
+      [`Games each`, f.games[0] === f.games[1] ? f.games[0] : `${f.games[0]}–${f.games[1]}`, f.games[1] - f.games[0] <= (s.format === 'winners' ? 2 : 1)],
+      [`Sit-outs each`, f.rests[0] === f.rests[1] ? f.rests[0] : `${f.rests[0]}–${f.rests[1]}`, f.rests[1] - f.rests[0] <= (s.format === 'winners' ? 2 : 1)],
     ];
     if (s.format !== 'teams') {
       chips.push([f.minRepeats ? `Repeat partners (${f.minRepeats} unavoidable)` : 'Repeat partners', f.repeats, f.repeats <= f.minRepeats]);
@@ -260,7 +272,8 @@
     chips.push(['Avg level gap', fmtLevel(f.gapAvg), f.gapAvg <= 1.5]);
     if (s.mixed) chips.push(['Not mixed', f.notMixed, f.notMixed === 0]);
     const rounds = s.rounds.map((r, i) => viewRound(s, r, i, i <= scoredUpTo)).join('');
-    const mexNext = s.format === 'mexicano';
+    const mexNext = s.format === 'mexicano' || s.format === 'winners';
+    const winners = s.format === 'winners';
     const lastDone = s.rounds.length && s.rounds[s.rounds.length - 1].matches.every(L.isScored);
     return `
       <section class="card head">
@@ -284,7 +297,11 @@
       ${s.format === 'teams' ? viewTeams(s) : ''}
       ${rounds}
       <div class="after">
-        ${mexNext
+        ${winners
+          ? (lastDone
+            ? `<button class="btn primary wide big" data-act="next">${ICON.next}<span>Make game ${s.rounds.length + 1}</span></button>`
+            : '<p class="hint center">The next game appears as soon as you tap the result of this one.</p>')
+          : mexNext
           ? `<button class="btn primary wide big" data-act="next">${ICON.next}<span>Make round ${s.rounds.length + 1}</span></button>
              ${!lastDone ? '<p class="hint center">Tap the result of this round first so the next one uses the standings.</p>' : ''}`
           : `<button class="btn" data-act="addround">${ICON.plus}<span>Add a round</span></button>
@@ -337,9 +354,15 @@
         const on = L.isScored(m) && +m.sa === sa && +m.sb === sb;
         return `<button class="res ${on ? 'on' : ''}" data-act="result" data-r="${i}" data-m="${k}" data-val="${sa}-${sb}" aria-pressed="${on}" title="This team won ${w}-${l}">${w}–${l}</button>`;
       }).join('')}</div>`;
+      const stays = ids => !!r.stay && ids.every(id => r.stay.includes(id));
+      const note = (side, ids) => {
+        if (s.format !== 'winners') return win === side ? '<span class="won">won</span>' : '';
+        if (win === side) return `<span class="won">${stays(ids) ? 'won 2 in a row · off next' : 'won · stays on'}</span>`;
+        return stays(ids) ? '<span class="stay">stayed on · 2nd game</span>' : '';
+      };
       const team = (side, ids, lv) => `<div class="side ${side === 'b' ? 'right' : ''} ${win === side ? 'win' : win ? 'lost' : ''}">
           <div class="names">${ids.map(id => pl(s, id, i, swapLocked)).join('')}<span class="lvl">${fmtLevel(lv)}</span></div>
-          ${win === side ? '<span class="won">won</span>' : ''}${wins(side)}</div>`;
+          ${note(side, ids)}${wins(side)}</div>`;
       return `<div class="match">
         ${r.matches.length > 1 ? `<div class="court">Court ${k + 1}</div>` : ''}
         ${team('a', m.a, la)}
@@ -350,7 +373,7 @@
     const rest = r.rest.length
       ? `<div class="rest"><span>Waiting</span>${r.rest.map(id => pl(s, id, i, swapLocked || s.format === 'teams')).join('')}</div>` : '';
     return `<section class="card round ${scored === r.matches.length ? 'done' : ''}" id="round-${i}">
-      <div class="card-head"><h3>Round ${i + 1}</h3><span class="rstat" data-rstat="${i}">${roundStatus(r)}</span></div>
+      <div class="card-head"><h3>${s.format === 'winners' ? 'Game' : 'Round'} ${i + 1}</h3><span class="rstat" data-rstat="${i}">${roundStatus(r)}</span></div>
       ${matches}${rest}
     </section>`;
   }
@@ -415,7 +438,7 @@
     };
     if (s.format === 'teams') s.teams = L.makeTeams(s, seed);
     const hints = L.roundHints(ps.length, st.courts, st.format);
-    const count = s.format === 'mexicano' ? 1 : (st.rounds || hints.suggested);
+    const count = s.format === 'mexicano' || s.format === 'winners' ? 1 : (st.rounds || hints.suggested);
     s.rounds = L.planRounds(s, 0, count, seed);
     state.session = s;
     state.rosterOpen = false;
@@ -428,7 +451,8 @@
 
   function reshuffle() {
     const s = state.session, keep = L.lastScored(s) + 1;
-    const count = s.format === 'mexicano' ? (keep < s.rounds.length ? 1 : 0) : s.rounds.length - keep;
+    const live = s.format === 'mexicano' || s.format === 'winners';
+    const count = live ? (keep < s.rounds.length ? 1 : 0) : s.rounds.length - keep;
     if (count <= 0) {
       if (s.dirty) { s.dirty = false; save(); render(); toast('The next round will use the new line-up'); }
       else toast('Every round already has scores');
@@ -510,6 +534,23 @@
     const [a, b] = val.split('-').map(Number);
     if (L.isScored(m) && +m.sa === a && +m.sb === b) { m.sa = null; m.sb = null; }
     else { m.sa = a; m.sb = b; }
+    const s = state.session, last = s.rounds.length - 1;
+    if (s.format === 'winners') {
+      // Who plays next depends on this result: make (or remake) the next game right away.
+      if (r === last && L.isScored(m)) {
+        s.rounds = L.planRounds(s, last + 1, 1, nextSeed(s));
+        save(); render();
+        const el = document.getElementById('round-' + (last + 1));
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (r === last - 1 && !s.rounds[last].matches.some(L.isScored)) {
+        s.rounds = L.isScored(m) ? L.planRounds(s, last, 1, nextSeed(s)) : s.rounds.slice(0, last);
+        save(); render();
+        toast(L.isScored(m) ? `Game ${last + 1} changed to follow the new result` : `Game ${last + 1} removed until there is a result`);
+        return;
+      }
+    }
     save(); render();
   }
 
