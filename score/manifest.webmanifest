@@ -1,0 +1,12 @@
+{
+  "name": "Courtside - padel score keeper",
+  "short_name": "Courtside",
+  "description": "One tap per point, real padel rules, every match saved, a ranking for your group. No sign-in.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1411",
+  "theme_color": "#0b1411",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

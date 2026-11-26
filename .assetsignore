@@ -1,0 +1,7 @@
+wrangler.toml
+.assetsignore
+.wrangler
+tests
+score/tests
+README.md
+score/README.md
